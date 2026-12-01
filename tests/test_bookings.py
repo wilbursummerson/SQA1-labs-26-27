@@ -42,3 +42,12 @@ def test_bookings_cannot_exceed_capacity(client, alice, bob, event, second_party
     login(client, "carol")
     client.post(f"/events/{event.id}/book", data={"party_size": str(second_party)})
     assert sum(b.party_size for b in Booking.query.all()) == expected_total
+
+
+def test_user_can_hold_only_one_booking_per_event(client, alice, bob, event):
+    # bob's first booking is allowed; a second booking for the same event is rejected
+    login(client, "bob")
+    client.post(f"/events/{event.id}/book", data={"party_size": "1"})
+    client.post(f"/events/{event.id}/book", data={"party_size": "1"})
+    bookings = Booking.query.filter_by(user_id=bob.id, event_id=event.id).all()
+    assert [b.party_size for b in bookings] == [1]
