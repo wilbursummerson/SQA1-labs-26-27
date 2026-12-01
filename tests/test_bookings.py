@@ -1,7 +1,10 @@
 # Tests generated with an AI coding assistant.
+from datetime import timedelta
+
 import pytest
 
-from app.models import Booking
+from app.extensions import db
+from app.models import Booking, Event, utcnow
 from conftest import login, make_user
 
 
@@ -51,3 +54,19 @@ def test_user_can_hold_only_one_booking_per_event(client, alice, bob, event):
     client.post(f"/events/{event.id}/book", data={"party_size": "1"})
     bookings = Booking.query.filter_by(user_id=bob.id, event_id=event.id).all()
     assert [b.party_size for b in bookings] == [1]
+
+
+@pytest.mark.parametrize("minutes_from_now, expected_bookings", [
+    (1, 1),   # starts in a minute: still upcoming, so allowed
+    (-1, 0),  # started a minute ago: rejected
+])
+def test_events_that_have_started_cannot_be_booked(client, alice, bob, minutes_from_now,
+                                                    expected_bookings):
+    starting = Event(title="Starting Soon", description="x", location="y",
+                     starts_at=utcnow() + timedelta(minutes=minutes_from_now),
+                     capacity=5, organiser=alice)
+    db.session.add(starting)
+    db.session.commit()
+    login(client, "bob")
+    client.post(f"/events/{starting.id}/book", data={"party_size": "1"})
+    assert Booking.query.filter_by(event_id=starting.id).count() == expected_bookings
